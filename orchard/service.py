@@ -21,6 +21,7 @@ from .providers import NORMALIZERS, PDF_LIMIT, PMCCloud, Transport, build_provid
 from .repository_sweep import RepositorySweep, DEFAULT_TERMS, classify
 from . import discovery
 from . import eyelink
+from . import extraction
 
 
 class Conflict(ValueError):
@@ -87,6 +88,10 @@ class Service:
         self.jobs = set()
         self.jobs_lock = threading.Lock()
         self.search_lock = threading.Lock()
+        self.extraction_lock = threading.Lock()
+        # Anthropic client for methods & statistics extraction; None builds one from the environment.
+        self.claude_client = None
+        extraction.setup(self)
         with self.db.connect() as c:
             for row in c.execute("SELECT id FROM runs WHERE status IN ('queued','running')").fetchall():
                 c.execute("UPDATE runs SET status='interrupted',error='Application stopped during search; resume explicitly.' WHERE id=?", (row['id'],))
@@ -419,6 +424,7 @@ class Service:
         paper['identifiers'] = self.db.rows(f'SELECT * FROM identifiers WHERE paper_id IN ({marks})', ids)
         paper['relationships'] = self.db.rows(f'SELECT * FROM relationships WHERE a IN ({marks}) OR b IN ({marks})', ids+ids)
         paper['eyelink_scans'] = [self.eyelink_scan(r['id']) for r in self.db.rows(f'SELECT id FROM eyelink_scans WHERE paper_id IN ({marks}) ORDER BY rowid DESC LIMIT 3', ids)]
+        paper['extraction'] = extraction.overview(self, id, paper['fulltexts'])
         paper['repository_projects'] = self.db.rows(f"SELECT p.id,p.title,p.repository,p.url,l.status,l.relation FROM project_papers l JOIN sweep_projects p ON p.id=l.project_id WHERE l.paper_id IN ({marks}) ORDER BY l.rowid", ids)
         return paper
 
@@ -1006,7 +1012,7 @@ class Service:
         return self.db.one('SELECT * FROM sweep_article_reviews WHERE project_id=? ORDER BY created DESC LIMIT 1',(project_id,))
 
     def export(self):
-        tables=('project','documents','concepts','terms','queries','criteria','runs','papers','identifiers','source_records','discoveries','duplicates','relationships','decisions','resources','fulltexts','pdfs','files','assessments','eyelink_scans','repository_checks','repository_files','sweep_runs','sweep_projects','sweep_files','sweep_findings','sweep_article_reviews','audit')
+        tables=('project','documents','concepts','terms','queries','criteria','runs','papers','identifiers','source_records','discoveries','duplicates','relationships','decisions','resources','fulltexts','pdfs','files','assessments','eyelink_scans','repository_checks','repository_files','extractions','sweep_runs','sweep_projects','sweep_files','sweep_findings','sweep_article_reviews','audit')
         tables+=tuple(t for t in discovery.EXPORT_TABLES if t not in tables)
         repository=discovery.funnel(self)
         with self.db.connect() as c:

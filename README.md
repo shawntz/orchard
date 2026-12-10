@@ -43,7 +43,8 @@ There is no build or install step. Run commands from the directory containing th
 7. **Duplicate review:** inspect similar titles. Confirm a duplicate, keep distinct reports, or link related versions. Merge history and both records' screening decisions are retained.
 8. **Full text & data:** **Find full text (all sources)** tries, in order: Europe PMC XML, PDF links already known from search metadata, PMCID/arXiv PDF routes, then live lookups by identifier (Europe PMC, Unpaywall, OpenAlex, Semantic Scholar, CORE, Crossref). It stops at the first source that returns XML or a real PDF; every attempt is audited. Retrieved PDFs are stored and downloadable from the paper page. You can also paste authorized plain text. Candidate links retain supporting passages. A reachable URL is distinct from a researcher-verified dataset. Record licenses and reprocessing feasibility in the Eyeris assessment fields.
 9. **EyeLink finder:** on a paper, choose **Find EyeLink files** (optionally paste a PDF URL), or queue many papers from the **EyeLink finder** page. Orchard downloads the PDF, extracts its text and embedded links, finds data-repository links, lists those repositories, and reports `.edf`/`.asc` files. See [EyeLink finder](#eyelink-finder).
-10. **Audit & export:** download a ZIP containing per-table CSVs, complete JSON, and a readable search-strategy report.
+10. **Methods & statistics (pilot):** on an approved paper (latest screening decision **Include**, or an included repository project), **Extract methods & statistics** sends the stored full text to Claude. See [Methods & statistics extraction](#methods--statistics-extraction-pilot).
+11. **Audit & export:** download a ZIP containing per-table CSVs, complete JSON, and a readable search-strategy report.
 
 When offline, you can still import documents, plan queries, import actual Europe PMC `core` JSON responses, screen records, and export. The record import accepts either `{"resultList":{"result":[...]}}` or a record array. Each record requires `source` and `id`. Missing metadata remains null. Importing a provider file does not claim that Orchard performed a live search.
 
@@ -81,6 +82,21 @@ For each scanned paper Orchard:
 Each scan stores a verdict: `eyelink_confirmed`, `eyelink_candidates`, `archives_unchecked`, `none_found`, `no_repository_links`, or `incomplete` (a repository failed or a limit was hit). Every step, link, the evidence passage that produced it, and every candidate file are kept and exported. A scan is capped at 400 requests and 15 minutes; each repository at 150 requests and 4 minutes.
 
 Optional environment variables: `ORCHARD_CONTACT_EMAIL` or `ORCHARD_UNPAYWALL_EMAIL` (enables Unpaywall PDF lookup) and `ORCHARD_GITHUB_TOKEN` or `GITHUB_TOKEN` (raises GitHub's 60 requests/hour anonymous limit). Installing `pypdf` (`pip install pypdf`) improves PDF text extraction; without it a built-in reader handles common PDFs and always reads clickable link annotations.
+
+## Methods & statistics extraction (pilot)
+
+On the paper page, **Extract methods & statistics** sends one stored full text of an *approved* paper to Claude and saves the answer in Orchard. A paper counts as approved when its most recent paper-library screening decision is **Include**, or when it is a confirmed publication of a repository project whose current decision is **Include**. Someone starts each run by hand, one paper at a time; there are no batch or automatic runs.
+
+Each run returns:
+
+- **Methods:** verbatim quotes on how the pupil data were cleaned and processed (blinks and artifacts, interpolation, filtering, resampling, baseline correction, trial/participant exclusion, gaze and luminance, analysis windows, software), plus a checklist marking each topic *reported*, *partly reported*, *not reported* or *unclear*.
+- **Results:** a table with one row per comparison: what was compared, the pupil measure, the finding, every number exactly as printed, and the quotes they come from. Gaps (e.g. statistics shown only in a figure) are listed separately.
+
+Orchard then checks the answer against the text it sent. Each quote is marked *exact*, *matches after normalising* (spacing, case, curly quotes/dashes, line-break hyphens), *partial* or *not found*, with its position, the nearest heading and the surrounding text. Each reported number is checked against its row's quotes. Orchard corrects nothing; it flags mismatches for review. The prompt tells the model to flag missing or unreadable details instead of guessing, and warns it that tables extracted from PDFs may be garbled.
+
+Every run stores the requested model, the model that answered, effort, input/output tokens, estimated cost (with the per-token prices used), the API request ID, the text's SHA-256, the approval it relied on, the raw output and the checks. Runs appear in the audit log and in exports (`extractions` table).
+
+Setup: `pip install anthropic` (or `pip install '.[extraction]'`) and set `ANTHROPIC_API_KEY` before starting Orchard. For the hosted server, see [docs/deploy-aws.md](docs/deploy-aws.md#methods--statistics-extraction-claude-api-key). Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (default `high`). The paper's full text goes to the Anthropic API, and only when someone presses the button.
 
 ## Copying project data to an S3 bucket
 
@@ -123,6 +139,7 @@ Retrieved PDFs are stored in **`data/files/`**, named by SHA-256. Exports list t
 | `ORCHARD_OPENALEX_API_KEY` | Private OpenAlex budget; deep paging beyond 10,000 results |
 | `ORCHARD_S2_API_KEY` | Avoids Semantic Scholar's frequently rate-limited shared pool |
 | `ORCHARD_NCBI_API_KEY` | Faster PubMed requests |
+| `ANTHROPIC_API_KEY` | Enables **Extract methods & statistics** on approved papers (also needs `pip install anthropic`) |
 
 Europe PMC, PubMed, OpenAlex, Semantic Scholar and Crossref work without any of these.
 
@@ -160,6 +177,7 @@ orchard/
   pdftext.py        best-effort PDF text extraction
   service.py        search, ingestion, screening and exports
   eyelink.py        PDF reading, repository listings and EyeLink file detection
+  extraction.py     methods & statistics extraction with Claude; quote and number checks
   downloads.py      verified, resumable repository-file downloads and manifests
   s3.py             standard-library S3 client (SigV4, AWS credential chain, multipart)
   static/           HTML, CSS and browser JavaScript

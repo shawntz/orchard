@@ -174,9 +174,11 @@ sudo git clone https://github.com/shawntz/orchard.git /opt/orchard
 # Optional but recommended: better PDF text extraction.
 sudo python3 -m venv /opt/orchard/.venv
 sudo /opt/orchard/.venv/bin/pip install --quiet pypdf
+# Optional: methods & statistics extraction with Claude (see "Methods & statistics extraction" below).
+sudo /opt/orchard/.venv/bin/pip install --quiet 'anthropic>=2.20'
 ```
 
-Orchard itself needs no third-party packages. `pypdf` and `poppler-utils` (`pdftotext`) only improve PDF text extraction.
+Orchard itself needs no third-party packages. `pypdf` and `poppler-utils` (`pdftotext`) only improve PDF text extraction; `anthropic` is needed only for the **Extract methods & statistics** button.
 
 ### Configuration
 
@@ -196,6 +198,10 @@ ORCHARD_S3_BUCKET=$BUCKET
 ORCHARD_S3_REGION=$REGION
 # ORCHARD_S3_PREFIX=repository-data/
 # ORCHARD_S3_STORAGE_CLASS=INTELLIGENT_TIERING
+# Methods & statistics extraction (paper page). Add the key with sudoedit, not on the command line:
+# ANTHROPIC_API_KEY=
+# ORCHARD_EXTRACTION_MODEL=claude-opus-5-5
+# ORCHARD_EXTRACTION_EFFORT=high
 EOF
 sudo chmod 640 /etc/orchard/orchard.env
 sudo chown root:orchard /etc/orchard/orchard.env
@@ -346,6 +352,29 @@ proxy_set_header X-Remote-User $user;
 Follow the oauth2-proxy nginx guide for the `/oauth2/` locations. Orchard needs no changes either way. It reads whatever username arrives in `X-Remote-User`.
 
 ---
+
+### Methods & statistics extraction (Claude API key)
+
+The **Extract methods & statistics** button on an approved paper sends that paper's stored full text to the Anthropic API. Until the server has the SDK and a key, the button stays disabled and the page shows what is missing. On an instance that is already running:
+
+```bash
+# 1. Install the Anthropic SDK into Orchard's Python.
+sudo /opt/orchard/.venv/bin/pip install --quiet 'anthropic>=2.20'
+
+# 2. Add the key. sudoedit keeps it out of shell history and process listings.
+#    Add the line:  ANTHROPIC_API_KEY=sk-ant-...
+sudoedit /etc/orchard/orchard.env
+sudo chmod 640 /etc/orchard/orchard.env && sudo chown root:orchard /etc/orchard/orchard.env
+
+# 3. Restart so Orchard reads the new environment.
+sudo systemctl restart orchard
+```
+
+Create the key in the [Claude Console](https://platform.claude.com/) in a workspace you can monitor. A workspace spend limit is a sensible cap for a pilot. The key stays on the server: the app, the audit log and exports never show it.
+
+Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (`low`, `medium`, `high` (default), `xhigh`, `max`). Each run records the model requested, the model that answered, token counts, an estimated cost from Orchard's built-in price table, and the API request ID, so you can reconcile the estimate with the Console's usage page.
+
+`scripts/update.sh` does not install Python packages, so the `pip install` above is a one-time step (repeat it if the instance is rebuilt).
 
 ## 8. Continuous S3 backup
 
