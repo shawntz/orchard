@@ -5,7 +5,7 @@ Base URL: `http://127.0.0.1:8765/api`. Local Host/Origin checks apply; no CORS a
 | Method / route | Body or query | Result |
 |---|---|---|
 | GET `/session` | — | `{"user": <signed-in username or null>, "authenticated": <hosted mode?>}` |
-| GET `/version` | — | `{"version": "0.2.1", "commit": <full git SHA or null>, "commit_short": <7-char SHA or null>}`. Read once at server start, so it names the code the running process loaded. Shown in the bottom-left corner of the sidebar. |
+| GET `/version` | — | `{"version": "0.2.2", "commit": <full git SHA or null>, "commit_short": <7-char SHA or null>}`. Read once at server start, so it names the code the running process loaded. Shown in the bottom-left corner of the sidebar. |
 | GET `/credentials` | — | `{"anthropic": {"configured", "source": "settings" \| "environment" \| null, "masked": "sk-ant-…WXYZ", "saved_in_settings", "environment_set"}}`. Never returns the key itself |
 | POST `/credentials/anthropic` | `key` | Save the Claude API key to `.anthropic-api-key` in the data folder (mode 600; not in the database). Takes precedence over `ANTHROPIC_API_KEY`. 400 if it is not a plausible key. Returns the masked status; audited as `api_key_saved` without the key |
 | POST `/credentials/anthropic/clear` | — | Delete the saved key (falls back to `ANTHROPIC_API_KEY` if set). Audited as `api_key_removed` |
