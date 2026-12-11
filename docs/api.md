@@ -6,6 +6,9 @@ Base URL: `http://127.0.0.1:8765/api`. Local Host/Origin checks apply; no CORS a
 |---|---|---|
 | GET `/session` | — | `{"user": <signed-in username or null>, "authenticated": <hosted mode?>}` |
 | GET `/version` | — | `{"version": "0.2.1", "commit": <full git SHA or null>, "commit_short": <7-char SHA or null>}`. Read once at server start, so it names the code the running process loaded. Shown in the bottom-left corner of the sidebar. |
+| GET `/credentials` | — | `{"anthropic": {"configured", "source": "settings" \| "environment" \| null, "masked": "sk-ant-…WXYZ", "saved_in_settings", "environment_set"}}`. Never returns the key itself |
+| POST `/credentials/anthropic` | `key` | Save the Claude API key to `.anthropic-api-key` in the data folder (mode 600; not in the database). Takes precedence over `ANTHROPIC_API_KEY`. 400 if it is not a plausible key. Returns the masked status; audited as `api_key_saved` without the key |
+| POST `/credentials/anthropic/clear` | — | Delete the saved key (falls back to `ANTHROPIC_API_KEY` if set). Audited as `api_key_removed` |
 | GET `/overview` | — | Project, current criteria, actual DB counts, recent runs and `providers` (search/lookup role, configured state, note) |
 | POST `/project` | `name`, `question` | Save project wording with audit history |
 | GET `/documents` | — | Imported document metadata |
@@ -35,7 +38,7 @@ Base URL: `http://127.0.0.1:8765/api`. Local Host/Origin checks apply; no CORS a
 | GET `/files/{id}` | — | Download a PDF stored by the earlier multi-source branch (`files` table). New PDFs use `/pdfs/{id}` |
 | GET `/resources` | — | Resource inventory with evidence and status |
 | POST `/resource` | `id`, `action` (`verify`, `confirm`, `reject`), `note` | Resource status; confirm/reject require notes |
-| POST `/extract` | `id`, optional `fulltext_id` (default: the paper's longest stored text) | Queue a methods & statistics extraction for one approved paper. 400 if the paper is not approved (latest screening decision `include`, or an included repository project), has no usable full text, or the server lacks `ANTHROPIC_API_KEY` or the SDK; 409 if one is already running for the paper. Returns the run |
+| POST `/extract` | `id`, optional `fulltext_id` (default: the paper's longest stored text) | Queue a methods & statistics extraction for one approved paper. 400 if the paper is not approved (latest screening decision `include`, or an included repository project), has no usable full text, or the server lacks a Claude API key (settings or `ANTHROPIC_API_KEY`) or the SDK; 409 if one is already running for the paper. Returns the run |
 | GET `/extractions/{id}` | — | One run: `status` (`queued`, `running`, `completed`, `failed`, `interrupted`), `model`, `served_model`, `effort`, token counts, `cost_usd`, `pricing`, `request_id`, `approval`, `result` (model output), `checks` (per-quote match status, offsets, heading and context; per-number status) and `summary`. `GET /papers/{id}` includes `extraction` with approval, texts, configuration and the 10 latest runs |
 | POST `/eyelink-scan` | `id`, optional `pdf_url` | Queue an EyeLink scan for one paper; 409 if one is already running |
 | POST `/eyelink-scan-all` | `scope` (`unscanned`, `included`, `all`), optional `limit` (1–1000) | `queued` count |

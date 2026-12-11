@@ -361,16 +361,22 @@ The **Extract methods & statistics** button on an approved paper sends that pape
 # 1. Install the Anthropic SDK into Orchard's Python.
 sudo /opt/orchard/.venv/bin/pip install --quiet 'anthropic>=2.20'
 
-# 2. Add the key. sudoedit keeps it out of shell history and process listings.
-#    Add the line:  ANTHROPIC_API_KEY=sk-ant-...
-sudoedit /etc/orchard/orchard.env
-sudo chmod 640 /etc/orchard/orchard.env && sudo chown root:orchard /etc/orchard/orchard.env
-
-# 3. Restart so Orchard reads the new environment.
+# 2. Restart so Orchard loads the SDK.
 sudo systemctl restart orchard
 ```
 
-Create the key in the [Claude Console](https://platform.claude.com/) in a workspace you can monitor. A workspace spend limit is a sensible cap for a pilot. The key stays on the server: the app, the audit log and exports never show it.
+Then add the key in the app: **Project & criteria → Claude API key**, paste it and press **Save key**. No restart is needed. Orchard writes it to `/var/lib/orchard/.anthropic-api-key` (mode 600, owned by the `orchard` user), not to the database, so Litestream, the snapshots and workspace exports never contain it, and the S3 file sync below already skips dotfiles. After saving, the page shows only a masked form (`sk-ant-…WXYZ`). **Replace key** and **Remove saved key** are recorded in the audit trail under the signed-in user, without the key. Any signed-in user can change the key, so only let people you trust through the login proxy.
+
+If you prefer to keep the key out of the app, put it in the environment instead. A key saved in the app takes precedence over this one.
+
+```bash
+# sudoedit keeps it out of shell history and process listings. Add the line:  ANTHROPIC_API_KEY=sk-ant-...
+sudoedit /etc/orchard/orchard.env
+sudo chmod 640 /etc/orchard/orchard.env && sudo chown root:orchard /etc/orchard/orchard.env
+sudo systemctl restart orchard
+```
+
+Create the key in the [Claude Console](https://platform.claude.com/) in a workspace you can monitor. A workspace spend limit is a sensible cap for a pilot. Either way the key stays on the server: the app shows it only masked, and the audit log and exports never contain it.
 
 Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (`low`, `medium`, `high` (default), `xhigh`, `max`). Each run records the model requested, the model that answered, token counts, an estimated cost from Orchard's built-in price table, and the API request ID, so you can reconcile the estimate with the Console's usage page.
 
