@@ -123,6 +123,32 @@ class Extraction(unittest.TestCase):
         self.assertEqual(paper['extraction']['runs'][0]['id'], run['id'])
         self.assertIn('extractions', self.s.export())
 
+    def test_medium_and_high_runs_share_prompt_and_text_and_are_both_kept(self):
+        self.approve()
+        self.assertEqual(extraction.configuration(self.s)['efforts'], ['medium', 'high'])
+        high = extraction.start(self.s, self.pid, background=False)
+        self.fake.reply = message(usage=SimpleNamespace(input_tokens=12000, output_tokens=1500, cache_creation_input_tokens=0, cache_read_input_tokens=0, iterations=None))
+        medium = extraction.start(self.s, self.pid, high['fulltext_id'], effort='Medium', background=False)
+        self.assertEqual((high['effort'], medium['effort']), ('high', 'medium'))
+        self.assertEqual((medium['status'], medium['model'], medium['fulltext_sha256'], medium['prompt_version']),
+                         ('completed', 'claude-opus-5-5', high['fulltext_sha256'], high['prompt_version']))
+        self.assertAlmostEqual(medium['cost_usd'], (12000 * 4 + 1500 * 20) / 1e6)
+        first, second = self.fake.calls
+        self.assertEqual((first['output_config']['effort'], second['output_config']['effort']), ('high', 'medium'))
+        strip = lambda c: {**c, 'output_config': {**c['output_config'], 'effort': None}}
+        self.assertEqual(strip(first), strip(second))  # only the effort differs
+        self.assertEqual(medium['checks']['summary'], high['checks']['summary'])
+        runs = self.s.paper(self.pid)['extraction']['runs']
+        self.assertEqual([(r['id'], r['effort']) for r in runs], [(medium['id'], 'medium'), (high['id'], 'high')])
+        self.assertEqual(extraction.get(self.s, high['id'])['cost_usd'], high['cost_usd'])
+        done = self.s.db.one("SELECT detail FROM audit WHERE entity_id=? AND event='extraction_completed'", (medium['id'],))
+        self.assertEqual({k: json.loads(done['detail'])[k] for k in ('model', 'effort')}, {'model': 'claude-opus-5-5', 'effort': 'medium'})
+        with self.assertRaisesRegex(ValueError, 'Effort must be one of: medium, high'):
+            extraction.start(self.s, self.pid, effort='max', background=False)
+        self.assertEqual(len(self.fake.calls), 2)
+        with mock.patch.dict(os.environ, {'ORCHARD_EXTRACTION_EFFORT': 'xhigh'}):
+            self.assertEqual(extraction.configuration(self.s)['efforts'], ['medium', 'high', 'xhigh'])
+
     def test_refusal_and_cutoff_are_failures_with_usage_kept(self):
         self.approve()
         self.fake.reply = message(stop_reason='refusal')
