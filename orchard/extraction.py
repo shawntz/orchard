@@ -14,8 +14,9 @@ What it does, per run:
 4. Saves the model requested and the model that answered, token usage, estimated cost, the
    prices used, the request ID, the raw model output and the checks.
 
-Server setup: install the SDK into Orchard's Python (``pip install anthropic``) and set
-``ANTHROPIC_API_KEY`` in the service environment. Optional: ``ORCHARD_EXTRACTION_MODEL``,
+Server setup: install the SDK into Orchard's Python (``pip install anthropic``) and either paste
+a key under Project & criteria -> Claude API key (see credentials.py) or set ``ANTHROPIC_API_KEY``
+in the service environment. Optional: ``ORCHARD_EXTRACTION_MODEL``,
 ``ORCHARD_EXTRACTION_EFFORT``. Runs one paper at a time; no batch or automatic runs.
 """
 import json
@@ -24,6 +25,7 @@ import re
 import unicodedata
 
 from .db import ACTOR, uid, now, dump, audit
+from . import credentials
 
 PROMPT_VERSION = 'pupil-methods-stats-1'
 DEFAULT_MODEL = 'claude-opus-5-5'
@@ -154,8 +156,8 @@ def configuration(s):
             import anthropic  # noqa: F401
         except ImportError:
             problems.append("The Anthropic Python SDK is not installed. On the server: sudo /opt/orchard/.venv/bin/pip install anthropic")
-        if not (os.environ.get('ANTHROPIC_API_KEY') or '').strip():
-            problems.append('ANTHROPIC_API_KEY is not set. Add it to /etc/orchard/orchard.env and restart Orchard (see docs/deploy-aws.md).')
+        if not credentials.anthropic_key(s)[0]:
+            problems.append('No Claude API key. Paste one under Project & criteria → Claude API key, or set ANTHROPIC_API_KEY in the server environment and restart Orchard (see docs/deploy-aws.md).')
     info = settings()
     return {'configured': not problems, 'problems': problems, **info, 'prompt_version': PROMPT_VERSION,
             'price_per_mtok': dict(zip(('input', 'output', 'cache_write', 'cache_read'), PRICES[info['model']])) if info['model'] in PRICES else None}
@@ -165,7 +167,7 @@ def client(s):
     if getattr(s, 'claude_client', None) is not None:
         return s.claude_client
     import anthropic
-    return anthropic.Anthropic(max_retries=3)
+    return anthropic.Anthropic(api_key=credentials.anthropic_key(s)[0] or None, max_retries=3)
 
 
 # --------------------------------------------------------------------------- approval and inputs
@@ -316,7 +318,7 @@ def describe(exc):
     request_id = getattr(exc, 'request_id', None)
     suffix = f' (request {request_id})' if request_id else ''
     if isinstance(exc, anthropic.AuthenticationError):
-        return 'The Anthropic API rejected the API key. Check ANTHROPIC_API_KEY on the server.' + suffix
+        return 'The Anthropic API rejected the API key. Check the key under Project & criteria → Claude API key (or ANTHROPIC_API_KEY on the server).' + suffix
     if isinstance(exc, anthropic.PermissionDeniedError):
         return 'The API key is not allowed to use this model or feature.' + suffix
     if isinstance(exc, anthropic.NotFoundError):

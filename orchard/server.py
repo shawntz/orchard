@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from .db import ACTOR
 from .service import Service, Conflict
-from . import discovery, extraction
+from . import credentials, discovery, extraction
 from .buildinfo import build_info
 from .providers import PDF_LIMIT
 
@@ -89,6 +89,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path); path=parsed.path; args={k:v[-1] for k,v in parse_qs(parsed.query).items()}
         if path=='/api/session': return self.send(200,{'user':ACTOR.get(),'authenticated':bool(self.server.user_header)})
         if path=='/api/version': return self.send(200,self.server.build)
+        if path=='/api/credentials': return self.send(200,credentials.status(s))
         if path=='/api/overview': return self.send(200,s.overview())
         if path.startswith('/api/discovery'): return self.discovery_get(s,path,args)
         if path.startswith('/api/reader/'):
@@ -221,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/fetch-fulltext': return s.fetch_fulltext(b['id'])
         if path=='/api/fetch-pdf': return s.fetch_pdf(b['id'])
         if path=='/api/resource': return s.resource_action(**b)
+        if path=='/api/credentials/anthropic': return credentials.save_anthropic_key(s,b.get('key',''))
+        if path=='/api/credentials/anthropic/clear': return credentials.clear_anthropic_key(s)
         if path=='/api/extract': return extraction.start(s,b['id'],b.get('fulltext_id'))
         if path=='/api/eyelink-scan': return s.scan_eyelink(b['id'],b.get('pdf_url'))
         if path=='/api/eyelink-scan-all': return s.scan_eyelink_batch(b.get('scope','unscanned'),b.get('limit',200))

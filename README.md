@@ -96,7 +96,7 @@ Orchard then checks the answer against the text it sent. Each quote is marked *e
 
 Every run stores the requested model, the model that answered, effort, input/output tokens, estimated cost (with the per-token prices used), the API request ID, the text's SHA-256, the approval it relied on, the raw output and the checks. Runs appear in the audit log and in exports (`extractions` table).
 
-Setup: `pip install anthropic` (or `pip install '.[extraction]'`) and set `ANTHROPIC_API_KEY` before starting Orchard. For the hosted server, see [docs/deploy-aws.md](docs/deploy-aws.md#methods--statistics-extraction-claude-api-key). Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (default `high`). The paper's full text goes to the Anthropic API, and only when someone presses the button.
+Setup: `pip install anthropic` (or `pip install '.[extraction]'`), then paste a Claude API key under **Project & criteria → Claude API key**. Orchard saves it to `.anthropic-api-key` in the data folder (owner-only permissions, never in the database, exports or backups) and shows only a masked form such as `sk-ant-…WXYZ` after that. Alternatively set `ANTHROPIC_API_KEY` before starting Orchard; a key saved in settings takes precedence. For the hosted server, see [docs/deploy-aws.md](docs/deploy-aws.md#methods--statistics-extraction-claude-api-key). Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (default `high`). The paper's full text goes to the Anthropic API, and only when someone presses the button.
 
 ## Copying project data to an S3 bucket
 
@@ -139,7 +139,7 @@ Retrieved PDFs are stored in **`data/files/`**, named by SHA-256. Exports list t
 | `ORCHARD_OPENALEX_API_KEY` | Private OpenAlex budget; deep paging beyond 10,000 results |
 | `ORCHARD_S2_API_KEY` | Avoids Semantic Scholar's frequently rate-limited shared pool |
 | `ORCHARD_NCBI_API_KEY` | Faster PubMed requests |
-| `ANTHROPIC_API_KEY` | Enables **Extract methods & statistics** on approved papers (also needs `pip install anthropic`) |
+| `ANTHROPIC_API_KEY` | Enables **Extract methods & statistics** on approved papers (also needs `pip install anthropic`). Optional if you paste the key under **Project & criteria**, which takes precedence |
 
 Europe PMC, PubMed, OpenAlex, Semantic Scholar and Crossref work without any of these.
 
