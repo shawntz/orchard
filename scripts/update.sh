@@ -81,6 +81,7 @@ runs             'queued','running'
 eyelink_scans    'queued','running'
 discovery_jobs   'queued','running','inspecting','searching','reading_documentation'
 download_batches 'queued','running'
+extractions      'queued','running'
 JOBS
   fi
   if [ "$active" -gt 0 ] && [ "$assume_yes" -eq 0 ]; then

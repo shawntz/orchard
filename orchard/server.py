@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from .db import ACTOR
 from .service import Service, Conflict
-from . import discovery
+from . import discovery, extraction
 from .buildinfo import build_info
 from .providers import PDF_LIMIT
 
@@ -120,6 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,data,'application/pdf',row['sha256'][:16]+'.pdf')
         if path=='/api/resources':
             return self.send(200,s.db.rows('SELECT r.*,p.title FROM resources r JOIN papers p ON p.id=r.paper_id ORDER BY r.rowid DESC'))
+        if path.startswith('/api/extractions/'): return self.send(200,extraction.get(s,path.split('/')[-1]))
         if path=='/api/eyelink': return self.send(200,s.eyelink_scans())
         if path.startswith('/api/eyelink/'): return self.send(200,s.eyelink_scan(path.split('/')[-1]))
         if path=='/api/audit':
@@ -218,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/fetch-fulltext': return s.fetch_fulltext(b['id'])
         if path=='/api/fetch-pdf': return s.fetch_pdf(b['id'])
         if path=='/api/resource': return s.resource_action(**b)
+        if path=='/api/extract': return extraction.start(s,b['id'],b.get('fulltext_id'))
         if path=='/api/eyelink-scan': return s.scan_eyelink(b['id'],b.get('pdf_url'))
         if path=='/api/eyelink-scan-all': return s.scan_eyelink_batch(b.get('scope','unscanned'),b.get('limit',200))
         raise KeyError('Unknown API operation.')

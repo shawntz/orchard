@@ -12,6 +12,7 @@ This is a usable local foundation. It does not meet every acceptance criterion o
 | Input formats | UTF-8 text/Markdown and Europe PMC core JSON | Add validated PDF/DOCX/CSV/RIS/BibTeX imports |
 | Extraction | Deterministic list/heading heuristics, no semantic model; unparsed text remains visible | Validate candidate groups and add broader parsers with provenance |
 | Source terms | Original term occurrences immutable; selection/manual query editing supported; no concept-renaming editor | Add explicit term/concept revision UI |
+| Methods & statistics extraction | Pilot: one approved paper at a time, from stored text only. Figures and images are not read, and tables extracted from PDFs may be garbled (the model is asked to flag these). Quote checks are string matching, so a matching quote can still be cited out of context. Cost is an estimate from a built-in price table | Validate against hand-coded papers; batch runs; per-item reviewer accept/reject |
 | AI screening | Not implemented; no model configured | Optional evidence-cited recommendations, distinct from human decisions |
 | Criteria | Versioned inclusion/exclusion text blocks, not individually identified criteria | Add structured criteria IDs and per-criterion decision evidence |
 | Study mapping / PRISMA | Report records and actions available; study count unknown; no complete flow diagram | Model studies/reports and reconcile stage counts before rendering |

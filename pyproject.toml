@@ -9,3 +9,5 @@ dependencies = []
 [project.optional-dependencies]
 # Better text extraction from retrieved PDFs; Orchard works without it.
 pdf = ["pypdf>=4"]
+# Methods & statistics extraction with Claude (paper page); Orchard runs without it.
+extraction = ["anthropic>=2.20"]
