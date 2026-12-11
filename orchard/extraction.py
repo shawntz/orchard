@@ -17,7 +17,10 @@ What it does, per run:
 Server setup: install the SDK into Orchard's Python (``pip install anthropic``) and either paste
 a key under Project & criteria -> Claude API key (see credentials.py) or set ``ANTHROPIC_API_KEY``
 in the service environment. Optional: ``ORCHARD_EXTRACTION_MODEL``,
-``ORCHARD_EXTRACTION_EFFORT``. Runs one paper at a time; no batch or automatic runs.
+``ORCHARD_EXTRACTION_EFFORT`` (the default effort). The researcher can pick another effort from
+CHOOSABLE_EFFORTS for a single run, so outputs at different efforts can be compared on the same
+text; the prompt, schema and checks are the same at every effort. Runs one paper at a time; no
+batch or automatic runs.
 """
 import json
 import os
@@ -31,6 +34,8 @@ PROMPT_VERSION = 'pupil-methods-stats-1'
 DEFAULT_MODEL = 'claude-opus-5-5'
 DEFAULT_EFFORT = 'high'
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')
+# Efforts offered per run on the paper page (plus the configured default, if it is another one).
+CHOOSABLE_EFFORTS = ('medium', 'high')
 MAX_TOKENS = 64000
 # About 450k tokens: far below the model's context window, but a stored "full text" this long is
 # almost certainly not one article. Longer texts are refused, never truncated.
@@ -159,7 +164,8 @@ def configuration(s):
         if not credentials.anthropic_key(s)[0]:
             problems.append('No Claude API key. Paste one under Project & criteria → Claude API key, or set ANTHROPIC_API_KEY in the server environment and restart Orchard (see docs/deploy-aws.md).')
     info = settings()
-    return {'configured': not problems, 'problems': problems, **info, 'prompt_version': PROMPT_VERSION,
+    efforts = [e for e in EFFORTS if e in CHOOSABLE_EFFORTS or e == info['effort']]
+    return {'configured': not problems, 'problems': problems, **info, 'efforts': efforts, 'prompt_version': PROMPT_VERSION,
             'price_per_mtok': dict(zip(('input', 'output', 'cache_write', 'cache_read'), PRICES[info['model']])) if info['model'] in PRICES else None}
 
 
@@ -221,7 +227,7 @@ def get(s, extraction_id):
 
 # --------------------------------------------------------------------------- start and run
 
-def start(s, paper_id, fulltext_id=None, background=True):
+def start(s, paper_id, fulltext_id=None, effort=None, background=True):
     from .service import Conflict
     paper = s.require('papers', paper_id)
     paper_id = paper['merged_into'] or paper_id
@@ -232,6 +238,9 @@ def start(s, paper_id, fulltext_id=None, background=True):
     config = configuration(s)
     if not config['configured']:
         raise ValueError('Extraction is not set up on this server. ' + ' '.join(config['problems']))
+    effort = str(effort or config['effort']).strip().lower()
+    if effort not in config['efforts']:
+        raise ValueError(f"Effort must be one of: {', '.join(config['efforts'])}.")
     available = texts(s, ids)
     if not available:
         raise ValueError('No full text is stored for this paper. Use "Find full text", upload the PDF, or import authorized text first.')
@@ -248,9 +257,9 @@ def start(s, paper_id, fulltext_id=None, background=True):
         eid = uid()
         with s.db.connect() as c:
             c.execute('INSERT INTO extractions(id,paper_id,fulltext_id,fulltext_sha256,status,approval,prompt_version,model,effort,requested_by,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                      (eid, paper_id, chosen['id'], chosen['sha256'], 'queued', dump(approved), PROMPT_VERSION, config['model'], config['effort'], ACTOR.get(), now()))
+                      (eid, paper_id, chosen['id'], chosen['sha256'], 'queued', dump(approved), PROMPT_VERSION, config['model'], effort, ACTOR.get(), now()))
             audit(c, 'extraction_queued', eid, {'paper_id': paper_id, 'fulltext_id': chosen['id'], 'fulltext_sha256': chosen['sha256'], 'model': config['model'],
-                                                 'effort': config['effort'], 'approval': approved})
+                                                 'effort': effort, 'approval': approved})
     if background:
         s.spawn(lambda: run(s, eid))
     else:
@@ -305,7 +314,7 @@ def run(s, eid):
     fields['finished'] = now()
     with s.db.connect() as c:
         c.execute(f"UPDATE extractions SET {','.join(k + '=?' for k in fields)} WHERE id=?", [*fields.values(), eid])
-        audit(c, 'extraction_' + fields['status'], eid, {'paper_id': row['paper_id'], 'served_model': fields.get('served_model'), 'input_tokens': fields.get('input_tokens'),
+        audit(c, 'extraction_' + fields['status'], eid, {'paper_id': row['paper_id'], 'model': row['model'], 'effort': row['effort'], 'served_model': fields.get('served_model'), 'input_tokens': fields.get('input_tokens'),
                                                         'output_tokens': fields.get('output_tokens'), 'cost_usd': fields.get('cost_usd'), 'error': fields.get('error'),
                                                         'summary': json.loads(fields['summary']) if fields.get('summary') else None})
 

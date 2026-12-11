@@ -224,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/resource': return s.resource_action(**b)
         if path=='/api/credentials/anthropic': return credentials.save_anthropic_key(s,b.get('key',''))
         if path=='/api/credentials/anthropic/clear': return credentials.clear_anthropic_key(s)
-        if path=='/api/extract': return extraction.start(s,b['id'],b.get('fulltext_id'))
+        if path=='/api/extract': return extraction.start(s,b['id'],b.get('fulltext_id'),b.get('effort'))
         if path=='/api/eyelink-scan': return s.scan_eyelink(b['id'],b.get('pdf_url'))
         if path=='/api/eyelink-scan-all': return s.scan_eyelink_batch(b.get('scope','unscanned'),b.get('limit',200))
         raise KeyError('Unknown API operation.')

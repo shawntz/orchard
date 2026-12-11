@@ -378,7 +378,7 @@ sudo systemctl restart orchard
 
 Create the key in the [Claude Console](https://platform.claude.com/) in a workspace you can monitor. A workspace spend limit is a sensible cap for a pilot. Either way the key stays on the server: the app shows it only masked, and the audit log and exports never contain it.
 
-Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (`low`, `medium`, `high` (default), `xhigh`, `max`). Each run records the model requested, the model that answered, token counts, an estimated cost from Orchard's built-in price table, and the API request ID, so you can reconcile the estimate with the Console's usage page.
+Optional: `ORCHARD_EXTRACTION_MODEL` (default `claude-opus-5-5`) and `ORCHARD_EXTRACTION_EFFORT` (`low`, `medium`, `high` (default), `xhigh`, `max`). This sets the default; researchers can choose Medium or High (or the configured default) per run on the paper page. Each run records the effort it used, and each run records the model requested, the model that answered, token counts, an estimated cost from Orchard's built-in price table, and the API request ID, so you can reconcile the estimate with the Console's usage page.
 
 `scripts/update.sh` does not install Python packages, so the `pip install` above is a one-time step (repeat it if the instance is rebuilt).
 
