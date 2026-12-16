@@ -16,11 +16,11 @@ What it does, per run:
 
 Server setup: install the SDK into Orchard's Python (``pip install anthropic``) and either paste
 a key under Project & criteria -> Claude API key (see credentials.py) or set ``ANTHROPIC_API_KEY``
-in the service environment. Optional: ``ORCHARD_EXTRACTION_MODEL``,
-``ORCHARD_EXTRACTION_EFFORT`` (the default effort). The researcher can pick another effort from
-CHOOSABLE_EFFORTS for a single run, so outputs at different efforts can be compared on the same
-text; the prompt, schema and checks are the same at every effort. Runs one paper at a time; no
-batch or automatic runs.
+in the service environment. Optional: ``ORCHARD_EXTRACTION_MODEL`` (the default model),
+``ORCHARD_EXTRACTION_EFFORT`` (the default effort). The researcher can pick another model from
+CHOOSABLE_MODELS and another effort from CHOOSABLE_EFFORTS for a single run, so outputs can be
+compared on the same text; the prompt, schema and checks are the same for every model and effort.
+Runs one paper at a time, only when someone presses the button; no batch or automatic runs.
 """
 import json
 import os
@@ -34,6 +34,9 @@ PROMPT_VERSION = 'pupil-methods-stats-1'
 DEFAULT_MODEL = 'claude-opus-5-5'
 DEFAULT_EFFORT = 'high'
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')
+# Models offered per run on the paper page (plus the configured default, if it is another one).
+# The prompt, schema, request settings and checks are identical for each; only `model` changes.
+CHOOSABLE_MODELS = {'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5'}
 # Efforts offered per run on the paper page (plus the configured default, if it is another one).
 CHOOSABLE_EFFORTS = ('medium', 'high')
 MAX_TOKENS = 64000
@@ -165,8 +168,14 @@ def configuration(s):
             problems.append('No Claude API key. Paste one under Project & criteria → Claude API key, or set ANTHROPIC_API_KEY in the server environment and restart Orchard (see docs/deploy-aws.md).')
     info = settings()
     efforts = [e for e in EFFORTS if e in CHOOSABLE_EFFORTS or e == info['effort']]
-    return {'configured': not problems, 'problems': problems, **info, 'efforts': efforts, 'prompt_version': PROMPT_VERSION,
-            'price_per_mtok': dict(zip(('input', 'output', 'cache_write', 'cache_read'), PRICES[info['model']])) if info['model'] in PRICES else None}
+    models = [{'id': m, 'label': CHOOSABLE_MODELS.get(m, m), 'price_per_mtok': price_per_mtok(m)}
+              for m in dict.fromkeys([info['model'], *CHOOSABLE_MODELS])]
+    return {'configured': not problems, 'problems': problems, **info, 'efforts': efforts, 'models': models, 'prompt_version': PROMPT_VERSION,
+            'price_per_mtok': price_per_mtok(info['model'])}
+
+
+def price_per_mtok(model):
+    return dict(zip(('input', 'output', 'cache_write', 'cache_read'), PRICES[model])) if model in PRICES else None
 
 
 def client(s):
@@ -227,7 +236,7 @@ def get(s, extraction_id):
 
 # --------------------------------------------------------------------------- start and run
 
-def start(s, paper_id, fulltext_id=None, effort=None, background=True):
+def start(s, paper_id, fulltext_id=None, effort=None, background=True, model=None):
     from .service import Conflict
     paper = s.require('papers', paper_id)
     paper_id = paper['merged_into'] or paper_id
@@ -241,6 +250,10 @@ def start(s, paper_id, fulltext_id=None, effort=None, background=True):
     effort = str(effort or config['effort']).strip().lower()
     if effort not in config['efforts']:
         raise ValueError(f"Effort must be one of: {', '.join(config['efforts'])}.")
+    model = str(model or config['model']).strip()
+    offered = [m['id'] for m in config['models']]
+    if model not in offered:
+        raise ValueError(f"Model must be one of: {', '.join(offered)}.")
     available = texts(s, ids)
     if not available:
         raise ValueError('No full text is stored for this paper. Use "Find full text", upload the PDF, or import authorized text first.')
@@ -257,8 +270,8 @@ def start(s, paper_id, fulltext_id=None, effort=None, background=True):
         eid = uid()
         with s.db.connect() as c:
             c.execute('INSERT INTO extractions(id,paper_id,fulltext_id,fulltext_sha256,status,approval,prompt_version,model,effort,requested_by,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                      (eid, paper_id, chosen['id'], chosen['sha256'], 'queued', dump(approved), PROMPT_VERSION, config['model'], effort, ACTOR.get(), now()))
-            audit(c, 'extraction_queued', eid, {'paper_id': paper_id, 'fulltext_id': chosen['id'], 'fulltext_sha256': chosen['sha256'], 'model': config['model'],
+                      (eid, paper_id, chosen['id'], chosen['sha256'], 'queued', dump(approved), PROMPT_VERSION, model, effort, ACTOR.get(), now()))
+            audit(c, 'extraction_queued', eid, {'paper_id': paper_id, 'fulltext_id': chosen['id'], 'fulltext_sha256': chosen['sha256'], 'model': model,
                                                  'effort': effort, 'approval': approved})
     if background:
         s.spawn(lambda: run(s, eid))
@@ -331,7 +344,7 @@ def describe(exc):
     if isinstance(exc, anthropic.PermissionDeniedError):
         return 'The API key is not allowed to use this model or feature.' + suffix
     if isinstance(exc, anthropic.NotFoundError):
-        return 'Model not found. Check ORCHARD_EXTRACTION_MODEL.' + suffix
+        return 'Model not found, or this API key has no access to it. Check the model chosen for the run (and ORCHARD_EXTRACTION_MODEL).' + suffix
     if isinstance(exc, anthropic.RateLimitError):
         return 'Rate limited by the Anthropic API after retries. Try again in a few minutes.' + suffix
     if isinstance(exc, anthropic.APIStatusError):
