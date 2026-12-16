@@ -149,6 +149,36 @@ class Extraction(unittest.TestCase):
         with mock.patch.dict(os.environ, {'ORCHARD_EXTRACTION_EFFORT': 'xhigh'}):
             self.assertEqual(extraction.configuration(self.s)['efforts'], ['medium', 'high', 'xhigh'])
 
+    def test_sonnet_medium_run_uses_same_prompt_and_checks_as_opus_medium(self):
+        self.approve()
+        config = extraction.configuration(self.s)
+        self.assertEqual(config['model'], 'claude-opus-5-5')  # default unchanged
+        self.assertEqual([m['id'] for m in config['models']], ['claude-opus-5-5', 'claude-sonnet-5-5'])
+        self.assertEqual(config['models'][1]['price_per_mtok']['input'], 2.0)
+        opus = extraction.start(self.s, self.pid, effort='medium', background=False)
+        self.fake.reply = message(model='claude-sonnet-5-5', usage=SimpleNamespace(input_tokens=12000, output_tokens=2500, cache_creation_input_tokens=0,
+                                                                                   cache_read_input_tokens=0, iterations=None))
+        sonnet = extraction.start(self.s, self.pid, opus['fulltext_id'], effort='medium', model='claude-sonnet-5-5', background=False)
+        self.assertEqual((opus['model'], sonnet['model'], sonnet['served_model'], sonnet['effort']), ('claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'medium'))
+        self.assertEqual((sonnet['status'], sonnet['fulltext_sha256'], sonnet['prompt_version']), ('completed', opus['fulltext_sha256'], opus['prompt_version']))
+        self.assertEqual((sonnet['input_tokens'], sonnet['output_tokens']), (12000, 2500))
+        self.assertAlmostEqual(sonnet['cost_usd'], (12000 * 2 + 2500 * 10) / 1e6)
+        self.assertEqual(sonnet['pricing']['models'], {'claude-sonnet-5-5': {'input': 2.0, 'output': 10.0, 'cache_write': 2.5, 'cache_read': 0.1}})
+        first, second = self.fake.calls
+        self.assertEqual(second['model'], 'claude-sonnet-5-5')
+        self.assertEqual({**first, 'model': None}, {**second, 'model': None})  # only the model differs
+        self.assertEqual(sonnet['checks']['summary'], opus['checks']['summary'])
+        runs = self.s.paper(self.pid)['extraction']['runs']
+        self.assertEqual([(r['model'], r['effort']) for r in runs], [('claude-sonnet-5-5', 'medium'), ('claude-opus-5-5', 'medium')])
+        for event in ('extraction_queued', 'extraction_completed'):
+            detail = json.loads(self.s.db.one('SELECT detail FROM audit WHERE entity_id=? AND event=?', (sonnet['id'], event))['detail'])
+            self.assertEqual((detail['model'], detail['effort']), ('claude-sonnet-5-5', 'medium'))
+        with self.assertRaisesRegex(ValueError, 'Model must be one of: claude-opus-5-5, claude-sonnet-5-5'):
+            extraction.start(self.s, self.pid, model='claude-fable-5-2', background=False)
+        self.assertEqual(len(self.fake.calls), 2)
+        with mock.patch.dict(os.environ, {'ORCHARD_EXTRACTION_MODEL': 'claude-opus-5'}):
+            self.assertEqual([m['id'] for m in extraction.configuration(self.s)['models']], ['claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5-5'])
+
     def test_refusal_and_cutoff_are_failures_with_usage_kept(self):
         self.approve()
         self.fake.reply = message(stop_reason='refusal')
@@ -223,13 +253,15 @@ class Extraction(unittest.TestCase):
         server = make_server(self.s, 0); threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f'http://127.0.0.1:{server.server_port}'
         try:
-            req = urllib.request.Request(base + '/api/extract', json.dumps({'id': self.pid}).encode(), {'Content-Type': 'application/json'})
-            with urllib.request.urlopen(req) as r: run = json.load(r)
-            for _ in range(100):
-                with urllib.request.urlopen(base + '/api/extractions/' + run['id']) as r: run = json.load(r)
-                if run['status'] not in ('queued', 'running'): break
-                threading.Event().wait(0.05)
-            self.assertEqual(run['status'], 'completed')
+            for body in ({'id': self.pid}, {'id': self.pid, 'model': 'claude-sonnet-5-5', 'effort': 'medium'}):
+                req = urllib.request.Request(base + '/api/extract', json.dumps(body).encode(), {'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req) as r: run = json.load(r)
+                for _ in range(100):
+                    with urllib.request.urlopen(base + '/api/extractions/' + run['id']) as r: run = json.load(r)
+                    if run['status'] not in ('queued', 'running'): break
+                    threading.Event().wait(0.05)
+                self.assertEqual(run['status'], 'completed')
+                self.assertEqual(run['model'], body.get('model', 'claude-opus-5-5'))
         finally:
             server.shutdown(); server.server_close()
 
